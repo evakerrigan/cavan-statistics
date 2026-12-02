@@ -7,10 +7,12 @@ import { useManualShoots } from '../hooks/use-manual-shoots';
 import { useShootMerges } from '../hooks/use-shoot-merges';
 import { useShootTitles } from '../hooks/use-shoot-titles';
 import { buildStats } from '../utils/aggregate';
+import { cutoffDateIso, filterDatasetSince } from '../utils/recent-sales';
 import { partnerLabel } from '../utils/shoot-labels';
 import { CollectionRows } from './collection-rows';
 import { MonthsView } from './months-view';
 import { PhotosTable } from './photos-table';
+import { RecentSalesView } from './recent-sales-view';
 import { ShootsTable } from './shoots-table';
 import styles from './stats-view.module.scss';
 import { YearsView } from './years-view';
@@ -20,13 +22,15 @@ type StatsViewProps = {
 };
 
 const TABS: {
-  id: 'shoots' | 'photos' | 'months' | 'years';
+  id: 'shoots' | 'photos' | 'months' | 'years' | 'recentTop' | 'recentFeed';
   label: MessageKey;
 }[] = [
   { id: 'shoots', label: 'tabs.shoots' },
   { id: 'photos', label: 'tabs.photos' },
   { id: 'months', label: 'tabs.months' },
   { id: 'years', label: 'tabs.years' },
+  { id: 'recentTop', label: 'tabs.recentTop' },
+  { id: 'recentFeed', label: 'tabs.recentFeed' },
 ];
 
 type TabId = (typeof TABS)[number]['id'];
@@ -40,6 +44,15 @@ export const StatsView = ({ dataset }: StatsViewProps) => {
   const stats = useMemo(
     () => buildStats(dataset, manual.value, titles.value, merges.value),
     [dataset, manual.value, titles.value, merges.value]
+  );
+  const cutoff = useMemo(() => cutoffDateIso(30), []);
+  const recentDataset = useMemo(
+    () => filterDatasetSince(dataset, cutoff),
+    [dataset, cutoff]
+  );
+  const recentStats = useMemo(
+    () => buildStats(recentDataset, manual.value, titles.value, merges.value),
+    [recentDataset, manual.value, titles.value, merges.value]
   );
   const ready = manual.ready && titles.ready && merges.ready;
 
@@ -187,6 +200,31 @@ export const StatsView = ({ dataset }: StatsViewProps) => {
         />
       )}
       {tab === 'years' && <YearsView shoots={stats.shoots} />}
+      {tab === 'recentTop' && (
+        <RecentSalesView
+          mode="top"
+          cutoff={cutoff}
+          recentStats={recentStats}
+          recentDataset={recentDataset}
+          renderTop={(summary) => (
+            <PhotosTable
+              photos={recentStats.photos}
+              shoots={recentStats.shoots}
+              partners={recentStats.partners}
+              toolbarEnd={summary}
+              emptyText={t('recent.empty')}
+            />
+          )}
+        />
+      )}
+      {tab === 'recentFeed' && (
+        <RecentSalesView
+          mode="feed"
+          cutoff={cutoff}
+          recentStats={recentStats}
+          recentDataset={recentDataset}
+        />
+      )}
     </div>
   );
 };

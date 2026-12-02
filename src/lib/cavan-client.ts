@@ -6,12 +6,15 @@
  * requests do. Nothing is stored or sent anywhere else.
  */
 
+import {
+  CAVAN_REQUEST_DELAY,
+  pause,
+  type SessionOptions,
+  throwIfAborted,
+} from './request-pacing';
+
 export const CAVAN_ORIGIN = 'https://www.cavanimages.com';
 const CAVAN_TAB_URL = `${CAVAN_ORIGIN}/account/reporting/sales`;
-// Requests go strictly one at a time, with a random 1–2 s pause between
-// them, to keep the load on Cavan low. A full sync takes a few minutes.
-const REQUEST_DELAY_MIN_MS = 1000;
-const REQUEST_DELAY_MAX_MS = 2000;
 
 /** Cavan returned no data — usually the user is not logged in. */
 export class CavanAuthError extends Error {
@@ -33,14 +36,6 @@ export class CavanHttpError extends Error {
 
 export const isExtensionContext = (): boolean =>
   typeof chrome !== 'undefined' && !!chrome.scripting;
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-const pause = () =>
-  sleep(
-    REQUEST_DELAY_MIN_MS +
-      Math.random() * (REQUEST_DELAY_MAX_MS - REQUEST_DELAY_MIN_MS)
-  );
 
 const waitForTabLoad = (tabId: number) =>
   new Promise<void>((resolve) => {
@@ -64,7 +59,11 @@ export type CavanSession = {
  * Finds an open cavanimages.com tab (or opens one in the background) and
  * returns a session for making API calls through it.
  */
-export const openCavanSession = async (): Promise<CavanSession> => {
+export const openCavanSession = async (
+  options?: SessionOptions
+): Promise<CavanSession> => {
+  const signal = options?.signal;
+  throwIfAborted(signal);
   const existing = await chrome.tabs.query({ url: `${CAVAN_ORIGIN}/*` });
   let tabId = existing.find((t) => t.status === 'complete')?.id;
   let createdTab = false;
@@ -74,11 +73,16 @@ export const openCavanSession = async (): Promise<CavanSession> => {
     tabId = tab.id!;
     createdTab = true;
     await waitForTabLoad(tabId);
+    if (signal?.aborted) {
+      await chrome.tabs.remove(tabId).catch(() => undefined);
+      throwIfAborted(signal);
+    }
   }
 
   const targetTabId = tabId;
 
   const post = async <T>(path: string, body: unknown): Promise<T> => {
+    throwIfAborted(signal);
     const [injection] = await chrome.scripting.executeScript({
       target: { tabId: targetTabId },
       world: 'MAIN',
@@ -109,7 +113,7 @@ export const openCavanSession = async (): Promise<CavanSession> => {
       },
     });
 
-    await pause();
+    await pause(CAVAN_REQUEST_DELAY, 0, signal);
 
     const result = injection?.result;
     if (!result || result.status === 401 || result.status === 419) {

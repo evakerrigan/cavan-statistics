@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { type ReactNode, useMemo, useState } from 'react';
 import { useI18n } from '@/hooks/use-i18n';
 import {
   COMPACT_QUERY,
@@ -30,9 +30,17 @@ type PhotosTableProps = {
   photos: PhotoStat[];
   shoots: ShootStat[];
   partners: string[];
+  toolbarEnd?: ReactNode;
+  emptyText?: string;
 };
 
-export const PhotosTable = ({ photos, shoots, partners }: PhotosTableProps) => {
+export const PhotosTable = ({
+  photos,
+  shoots,
+  partners,
+  toolbarEnd,
+  emptyText,
+}: PhotosTableProps) => {
   const { t } = useI18n();
   const compact = useMediaQuery(COMPACT_QUERY);
   const mobile = useMediaQuery(MOBILE_QUERY);
@@ -81,21 +89,28 @@ export const PhotosTable = ({ photos, shoots, partners }: PhotosTableProps) => {
   );
   const header = { sortKey, direction, onSort: toggle };
 
+  const emptyLabel = query
+    ? t('details.nothingFound')
+    : (emptyText ?? t('photos.empty'));
+
   return (
     <>
-      <input
-        type="search"
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        placeholder={t('photos.search')}
-        className={photoStyles.search}
-      />
+      <div className={photoStyles.toolbar}>
+        <input
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder={t('photos.search')}
+          className={photoStyles.search}
+        />
+        {toolbarEnd}
+      </div>
       {mobile ? (
         <PhotoCards
           photos={sorted}
           partners={partners}
           shootTitleOf={titleOf}
-          emptyText={query ? t('details.nothingFound') : t('photos.empty')}
+          emptyText={emptyLabel}
           {...header}
         />
       ) : (
@@ -152,7 +167,7 @@ export const PhotosTable = ({ photos, shoots, partners }: PhotosTableProps) => {
                     colSpan={6 + partnerColumnCount(partners, compact)}
                     className={styles.table__empty}
                   >
-                    {query ? t('details.nothingFound') : t('photos.empty')}
+                    {emptyLabel}
                   </td>
                 </tr>
               )}

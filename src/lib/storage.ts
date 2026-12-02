@@ -11,6 +11,7 @@ const MANUAL_SHOOTS_KEY = 'manualShoots';
 const SHOOT_TITLES_KEY = 'shootTitles';
 const SHOOT_MERGES_KEY = 'shootMerges';
 const HIDDEN_CHART_YEARS_KEY = 'hiddenChartYears';
+const PARTIAL_SYNC_KEY = 'partialSync';
 
 // Outside the extension (plain `npm run dev`) chrome.storage is unavailable,
 // so fall back to localStorage to keep the UI usable while developing.
@@ -65,6 +66,24 @@ export const loadHiddenChartYears = async () =>
 
 export const saveHiddenChartYears = (hidden: HiddenChartYears) =>
   write(HIDDEN_CHART_YEARS_KEY, hidden);
+
+export const loadPartialSync = <T = unknown>(): Promise<T | null> =>
+  read<T>(PARTIAL_SYNC_KEY);
+
+export const savePartialSync = (partial: unknown): Promise<void> =>
+  write(PARTIAL_SYNC_KEY, partial);
+
+export const clearPartialSync = async (): Promise<void> => {
+  if (hasChromeStorage()) {
+    await chrome.storage.local.remove(PARTIAL_SYNC_KEY);
+    return;
+  }
+  try {
+    localStorage.removeItem(PARTIAL_SYNC_KEY);
+  } catch {
+    // Ignore when storage is unavailable.
+  }
+};
 
 /**
  * Removes everything the extension keeps in this browser: synced data, the
