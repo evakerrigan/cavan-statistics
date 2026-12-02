@@ -1,6 +1,7 @@
 import type { CavanSession } from '@/lib/cavan-client';
 import type {
   MonthSales,
+  PaymentHistoryItem,
   PortfolioItem,
   Product,
   Shoot,
@@ -32,6 +33,21 @@ type RawOverviewResponse = {
 
 type RawStatsResponse = {
   contributions_total?: number;
+  balance_total?: number;
+  pending_payment_amt?: number;
+  payment_history?: {
+    date: string;
+    payment_type?: string | null;
+    computed_status?: string | null;
+    amt: string | number;
+  }[];
+};
+
+export type AccountStats = {
+  portfolioSize: number;
+  balanceTotal: number;
+  pendingPayment: number;
+  paymentHistory: PaymentHistoryItem[];
 };
 
 type RawPortfolioResponse = {
@@ -128,10 +144,22 @@ export const fetchSalesOverview = async (session: CavanSession) => {
   };
 };
 
-/** The contributor dashboard (`/account/home`): portfolio size. */
-export const fetchPortfolioSize = async (session: CavanSession) => {
+/** The contributor dashboard (`/account/home`): portfolio size, balance and payout history. */
+export const fetchAccountStats = async (
+  session: CavanSession
+): Promise<AccountStats> => {
   const data = await session.post<RawStatsResponse>(STATS_URL, {});
-  return data.contributions_total ?? 0;
+  return {
+    portfolioSize: data.contributions_total ?? 0,
+    balanceTotal: toAmount(data.balance_total ?? 0),
+    pendingPayment: toAmount(data.pending_payment_amt ?? 0),
+    paymentHistory: (data.payment_history ?? []).map((item) => ({
+      date: item.date,
+      amount: toAmount(item.amt),
+      status: item.computed_status ?? '',
+      method: item.payment_type || null,
+    })),
+  };
 };
 
 /** One page (100 images) of Portfolio Manager. */

@@ -11,6 +11,7 @@ import { cutoffDateIso, filterDatasetSince } from '../utils/recent-sales';
 import { partnerLabel } from '../utils/shoot-labels';
 import { CollectionRows } from './collection-rows';
 import { MonthsView } from './months-view';
+import { PayoutsView } from './payouts-view';
 import { PhotosTable } from './photos-table';
 import { RecentSalesView } from './recent-sales-view';
 import { ShootsTable } from './shoots-table';
@@ -22,7 +23,14 @@ type StatsViewProps = {
 };
 
 const TABS: {
-  id: 'shoots' | 'photos' | 'months' | 'years' | 'recentTop' | 'recentFeed';
+  id:
+    | 'shoots'
+    | 'photos'
+    | 'months'
+    | 'years'
+    | 'recentTop'
+    | 'recentFeed'
+    | 'payouts';
   label: MessageKey;
 }[] = [
   { id: 'shoots', label: 'tabs.shoots' },
@@ -31,6 +39,7 @@ const TABS: {
   { id: 'years', label: 'tabs.years' },
   { id: 'recentTop', label: 'tabs.recentTop' },
   { id: 'recentFeed', label: 'tabs.recentFeed' },
+  { id: 'payouts', label: 'tabs.payouts' },
 ];
 
 type TabId = (typeof TABS)[number]['id'];
@@ -223,6 +232,14 @@ export const StatsView = ({ dataset }: StatsViewProps) => {
           cutoff={cutoff}
           recentStats={recentStats}
           recentDataset={recentDataset}
+        />
+      )}
+      {tab === 'payouts' && (
+        <PayoutsView
+          totalEarned={dataset.cavanTotal || stats.revenue}
+          balanceTotal={dataset.balanceTotal}
+          pendingPayment={dataset.pendingPayment}
+          paymentHistory={dataset.paymentHistory}
         />
       )}
     </div>

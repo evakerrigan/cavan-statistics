@@ -106,6 +106,14 @@ export type ShootMerges = Record<string, string>;
  */
 export type HiddenChartYears = Record<string, string[]>;
 
+export type PaymentHistoryItem = {
+  /** ISO date, e.g. `2026-09-25`. */
+  date: string;
+  amount: number;
+  status: string;
+  method: string | null;
+};
+
 export type Dataset = {
   /** ISO timestamp of the last successful sync. */
   syncedAt: string;
@@ -122,4 +130,10 @@ export type Dataset = {
   shoots: Shoot[];
   products: Product[];
   months: MonthSales[];
+  /** Current unpaid balance on Cavan. Missing in older synced data. */
+  balanceTotal?: number;
+  /** Pending payout amount on Cavan. Missing in older synced data. */
+  pendingPayment?: number;
+  /** Payout history from Cavan dashboard. Missing in older synced data. */
+  paymentHistory?: PaymentHistoryItem[];
 };

@@ -21,11 +21,12 @@ import type {
 } from '@/types/cavan';
 import { saleKey } from '@/utils/sales';
 import {
+  type AccountStats,
   type BatchSummary,
+  fetchAccountStats,
   fetchCompletedBatchPage,
   fetchMonthSales,
   fetchPortfolioPage,
-  fetchPortfolioSize,
   fetchProductHistory,
   fetchSalesOverview,
   fetchShoot,
@@ -65,7 +66,7 @@ type CavanPartialSync = {
   updatedAt: number;
   full: boolean;
   overview?: { total: number; downloads: number };
-  portfolioSize?: number;
+  accountStats?: AccountStats;
   photographerId?: number | null;
   portfolioComplete?: boolean;
   portfolioLastPage?: number;
@@ -325,9 +326,10 @@ export const collectDataset = async (
       activePartial.overview ?? (await fetchSalesOverview(session));
     activePartial.overview = overview;
 
-    const portfolioSize =
-      activePartial.portfolioSize ?? (await fetchPortfolioSize(session));
-    activePartial.portfolioSize = portfolioSize;
+    const accountStats =
+      activePartial.accountStats ?? (await fetchAccountStats(session));
+    activePartial.accountStats = accountStats;
+    const { portfolioSize } = accountStats;
 
     // 1. The whole portfolio: links every image to its Cavan shoot, and its
     // oldest image tells where the sales history starts. Always fetched
@@ -584,6 +586,9 @@ export const collectDataset = async (
       shoots,
       products,
       months,
+      balanceTotal: accountStats.balanceTotal,
+      pendingPayment: accountStats.pendingPayment,
+      paymentHistory: accountStats.paymentHistory,
     };
   } catch (err) {
     await checkpoint().catch(() => undefined);
