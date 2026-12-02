@@ -7,7 +7,7 @@ import { useManualShoots } from '../hooks/use-manual-shoots';
 import { useShootMerges } from '../hooks/use-shoot-merges';
 import { useShootTitles } from '../hooks/use-shoot-titles';
 import { buildStats } from '../utils/aggregate';
-import { cutoffDateIso, filterDatasetSince } from '../utils/recent-sales';
+import { filterDatasetByMonth, latestReportMonth } from '../utils/recent-sales';
 import { partnerLabel } from '../utils/shoot-labels';
 import { CollectionRows } from './collection-rows';
 import { MonthsView } from './months-view';
@@ -54,10 +54,10 @@ export const StatsView = ({ dataset }: StatsViewProps) => {
     () => buildStats(dataset, manual.value, titles.value, merges.value),
     [dataset, manual.value, titles.value, merges.value]
   );
-  const cutoff = useMemo(() => cutoffDateIso(30), []);
+  const latestMonth = useMemo(() => latestReportMonth(dataset), [dataset]);
   const recentDataset = useMemo(
-    () => filterDatasetSince(dataset, cutoff),
-    [dataset, cutoff]
+    () => filterDatasetByMonth(dataset, latestMonth),
+    [dataset, latestMonth]
   );
   const recentStats = useMemo(
     () => buildStats(recentDataset, manual.value, titles.value, merges.value),
@@ -212,7 +212,7 @@ export const StatsView = ({ dataset }: StatsViewProps) => {
       {tab === 'recentTop' && (
         <RecentSalesView
           mode="top"
-          cutoff={cutoff}
+          monthKey={latestMonth}
           recentStats={recentStats}
           recentDataset={recentDataset}
           renderTop={(summary) => (
@@ -229,7 +229,7 @@ export const StatsView = ({ dataset }: StatsViewProps) => {
       {tab === 'recentFeed' && (
         <RecentSalesView
           mode="feed"
-          cutoff={cutoff}
+          monthKey={latestMonth}
           recentStats={recentStats}
           recentDataset={recentDataset}
         />

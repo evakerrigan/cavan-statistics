@@ -3,7 +3,7 @@ import { useI18n } from '@/hooks/use-i18n';
 import { MOBILE_QUERY, useMediaQuery } from '@/hooks/use-media-query';
 import { CAVAN_ORIGIN } from '@/lib/cavan-client';
 import type { Dataset } from '@/types/cavan';
-import { formatDate, formatMoney } from '@/utils/format';
+import { formatDate, formatMoney, formatMonth } from '@/utils/format';
 import { type SortAccessors, useSort } from '../hooks/use-sort';
 import { type Stats, UNMATCHED_KEY } from '../utils/aggregate';
 import { buildRecentFeed, type RecentSaleEvent } from '../utils/recent-sales';
@@ -22,7 +22,7 @@ type RecentMode = 'feed' | 'top';
 
 type RecentSalesViewProps = {
   mode: RecentMode;
-  cutoff: string;
+  monthKey: string | null;
   recentStats: Stats;
   recentDataset: Dataset;
   renderTop?: (summary: ReactNode) => ReactNode;
@@ -30,7 +30,7 @@ type RecentSalesViewProps = {
 
 export const RecentSalesView = ({
   mode,
-  cutoff,
+  monthKey,
   recentStats,
   recentDataset,
   renderTop,
@@ -39,8 +39,8 @@ export const RecentSalesView = ({
   const mobile = useMediaQuery(MOBILE_QUERY);
 
   const { events, totalRevenue, totalCount } = useMemo(
-    () => buildRecentFeed(recentStats, recentDataset, cutoff),
-    [recentStats, recentDataset, cutoff]
+    () => buildRecentFeed(recentStats, recentDataset, monthKey),
+    [recentStats, recentDataset, monthKey]
   );
 
   const shootTitles = useMemo(
@@ -79,7 +79,11 @@ export const RecentSalesView = ({
 
   const summaryNode = (
     <span className={recentStyles.summary}>
-      <span>{t('recent.summaryLabel')}</span>
+      <span>
+        {monthKey
+          ? t('recent.summaryMonth', { month: formatMonth(monthKey) })
+          : t('recent.summaryLabel')}
+      </span>
       <strong className={recentStyles.amount}>
         {formatMoney(totalRevenue)}
       </strong>

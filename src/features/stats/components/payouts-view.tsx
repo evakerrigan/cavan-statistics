@@ -72,24 +72,20 @@ export const PayoutsView = ({
             {formatMoney(totalEarned)}
           </div>
         </div>
-        <div className={payoutStyles.tile}>
+        <div className={`${payoutStyles.tile} ${payoutStyles.hidden}`}>
           <div className={payoutStyles.tile__label}>{t('payouts.balance')}</div>
           <div className={payoutStyles.tile__value}>
             {balanceTotal !== undefined ? formatMoney(balanceTotal) : '—'}
           </div>
         </div>
-        {(pendingPayment ?? 0) > 0 && (
-          <div className={payoutStyles.tile}>
-            <div className={payoutStyles.tile__label}>
-              {t('payouts.pending')}
-            </div>
-            <div className={payoutStyles.tile__value}>
-              {formatMoney(pendingPayment!)}
-            </div>
+        <div className={payoutStyles.tile}>
+          <div className={payoutStyles.tile__label}>{t('payouts.pending')}</div>
+          <div className={payoutStyles.tile__value}>
+            {pendingPayment !== undefined ? formatMoney(pendingPayment) : '—'}
           </div>
-        )}
+        </div>
         {paymentHistory !== undefined && (
-          <div className={payoutStyles.tile}>
+          <div className={`${payoutStyles.tile} ${payoutStyles.hidden}`}>
             <div className={payoutStyles.tile__label}>
               {t('payouts.paidTotal')}
             </div>
@@ -100,105 +96,109 @@ export const PayoutsView = ({
         )}
       </div>
 
-      {paymentHistory === undefined ? (
-        <p className={payoutStyles.notice}>{t('payouts.syncRequired')}</p>
-      ) : mobile ? (
-        <>
-          <SortBar
-            options={sortOptions}
-            sortKey={sortKey}
-            direction={direction}
-            onSort={toggle}
-          />
-          {sorted.length === 0 && (
-            <p className={styles.table__empty}>{t('payouts.empty')}</p>
-          )}
-          <div className={cardStyles.cards}>
-            {sorted.map((item, idx) => (
-              <article
-                key={`${item.date}-${item.amount}-${idx}`}
-                className={cardStyles.card}
-              >
-                <div className={cardStyles.card__head}>
-                  <div className={cardStyles.card__titleWrap}>
-                    <div className={cardStyles.card__title}>
-                      {formatDate(item.date)}
+      <div className={payoutStyles.hidden}>
+        {paymentHistory === undefined ? (
+          <p className={payoutStyles.notice}>{t('payouts.syncRequired')}</p>
+        ) : mobile ? (
+          <>
+            <SortBar
+              options={sortOptions}
+              sortKey={sortKey}
+              direction={direction}
+              onSort={toggle}
+            />
+            {sorted.length === 0 && (
+              <p className={styles.table__empty}>{t('payouts.empty')}</p>
+            )}
+            <div className={cardStyles.cards}>
+              {sorted.map((item, idx) => (
+                <article
+                  key={`${item.date}-${item.amount}-${idx}`}
+                  className={cardStyles.card}
+                >
+                  <div className={cardStyles.card__head}>
+                    <div className={cardStyles.card__titleWrap}>
+                      <div className={cardStyles.card__title}>
+                        {formatDate(item.date)}
+                      </div>
+                      <div className={cardStyles.card__subtitle}>
+                        {item.status || '—'}
+                      </div>
                     </div>
-                    <div className={cardStyles.card__subtitle}>
-                      {item.status || '—'}
-                    </div>
-                  </div>
-                  <RevenueBox
-                    label={t('payouts.col.amount')}
-                    value={formatMoney(item.amount)}
-                  />
-                </div>
-                {item.method && (
-                  <div className={cardStyles.card__stats}>
-                    <CardStat
-                      label={t('payouts.col.method')}
-                      value={item.method}
-                      highlighted={sortKey === 'method'}
+                    <RevenueBox
+                      label={t('payouts.col.amount')}
+                      value={formatMoney(item.amount)}
                     />
                   </div>
-                )}
-              </article>
-            ))}
-          </div>
-        </>
-      ) : (
-        <TableWrap>
-          <table className={styles.table}>
-            <thead>
-              <tr>
-                <SortHeader
-                  label={t('payouts.col.date')}
-                  columnKey="date"
-                  {...header}
-                />
-                <SortHeader
-                  label={t('payouts.col.status')}
-                  columnKey="status"
-                  {...header}
-                />
-                <SortHeader
-                  label={t('payouts.col.method')}
-                  columnKey="method"
-                  {...header}
-                />
-                <SortHeader
-                  label={t('payouts.col.amount')}
-                  columnKey="amount"
-                  numeric
-                  className={styles.table__revenue}
-                  {...header}
-                />
-              </tr>
-            </thead>
-            <tbody>
-              {sorted.length === 0 && (
-                <tr>
-                  <td colSpan={4} className={styles.table__empty}>
-                    {t('payouts.empty')}
-                  </td>
-                </tr>
-              )}
-              {sorted.map((item, idx) => (
-                <tr key={`${item.date}-${item.amount}-${idx}`}>
-                  <td className={styles.table__num}>{formatDate(item.date)}</td>
-                  <td>{item.status || '—'}</td>
-                  <td>{item.method || '—'}</td>
-                  <td
-                    className={`${styles.table__num} ${styles.table__revenue}`}
-                  >
-                    {formatMoney(item.amount)}
-                  </td>
-                </tr>
+                  {item.method && (
+                    <div className={cardStyles.card__stats}>
+                      <CardStat
+                        label={t('payouts.col.method')}
+                        value={item.method}
+                        highlighted={sortKey === 'method'}
+                      />
+                    </div>
+                  )}
+                </article>
               ))}
-            </tbody>
-          </table>
-        </TableWrap>
-      )}
+            </div>
+          </>
+        ) : (
+          <TableWrap>
+            <table className={styles.table}>
+              <thead>
+                <tr>
+                  <SortHeader
+                    label={t('payouts.col.date')}
+                    columnKey="date"
+                    {...header}
+                  />
+                  <SortHeader
+                    label={t('payouts.col.status')}
+                    columnKey="status"
+                    {...header}
+                  />
+                  <SortHeader
+                    label={t('payouts.col.method')}
+                    columnKey="method"
+                    {...header}
+                  />
+                  <SortHeader
+                    label={t('payouts.col.amount')}
+                    columnKey="amount"
+                    numeric
+                    className={styles.table__revenue}
+                    {...header}
+                  />
+                </tr>
+              </thead>
+              <tbody>
+                {sorted.length === 0 && (
+                  <tr>
+                    <td colSpan={4} className={styles.table__empty}>
+                      {t('payouts.empty')}
+                    </td>
+                  </tr>
+                )}
+                {sorted.map((item, idx) => (
+                  <tr key={`${item.date}-${item.amount}-${idx}`}>
+                    <td className={styles.table__num}>
+                      {formatDate(item.date)}
+                    </td>
+                    <td>{item.status || '—'}</td>
+                    <td>{item.method || '—'}</td>
+                    <td
+                      className={`${styles.table__num} ${styles.table__revenue}`}
+                    >
+                      {formatMoney(item.amount)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </TableWrap>
+        )}
+      </div>
     </>
   );
 };

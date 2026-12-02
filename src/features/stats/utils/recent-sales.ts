@@ -14,30 +14,53 @@ export type RecentSaleEvent = {
 
 const round = (n: number) => Math.round(n * 100) / 100;
 
-/** Returns an ISO date (`YYYY-MM-DD`) `days` days ago (inclusive of today). */
-export const cutoffDateIso = (days = 30, now = new Date()): string => {
-  const d = new Date(now);
-  d.setDate(d.getDate() - Math.max(0, days - 1));
-  return d.toISOString().slice(0, 10);
+/**
+ * Returns the latest `YYYY-MM` month that has at least one sale in `dataset`,
+ * or `null` when there are no sales yet.
+ */
+export const latestReportMonth = (dataset: Dataset): string | null => {
+  let latest: string | null = null;
+  const consider = (date: string) => {
+    const ym = date.slice(0, 7);
+    if (ym && (!latest || ym > latest)) {
+      latest = ym;
+    }
+  };
+
+  for (const m of dataset.months) {
+    for (const item of m.items) {
+      consider(item.date);
+    }
+  }
+  for (const p of dataset.products) {
+    for (const s of p.sales) {
+      consider(s.date);
+    }
+  }
+  return latest;
 };
 
 /**
- * Returns a copy of `dataset` containing only sales on or after `cutoff`
- * (`YYYY-MM-DD`), keeping only products that have sales in that window.
+ * Returns a copy of `dataset` containing only sales from `monthKey` (`YYYY-MM`),
+ * keeping only products that have sales in that report.
  */
-export const filterDatasetSince = (
+export const filterDatasetByMonth = (
   dataset: Dataset,
-  cutoff: string
+  monthKey: string | null
 ): Dataset => {
-  const recentMonthProductIds = new Set<number>();
+  if (!monthKey) {
+    return { ...dataset, products: [], months: [] };
+  }
+
+  const monthProductIds = new Set<number>();
   const months = dataset.months
     .map((m) => {
       const items = m.items.filter((item) => {
-        const recent = item.date.slice(0, 10) >= cutoff;
-        if (recent && item.productId !== null) {
-          recentMonthProductIds.add(item.productId);
+        const match = item.date.slice(0, 7) === monthKey;
+        if (match && item.productId !== null) {
+          monthProductIds.add(item.productId);
         }
-        return recent;
+        return match;
       });
       return {
         ...m,
@@ -49,15 +72,15 @@ export const filterDatasetSince = (
 
   const products: Product[] = [];
   for (const product of dataset.products) {
-    const recentSales = product.sales.filter(
-      (s) => s.date.slice(0, 10) >= cutoff
+    const reportSales = product.sales.filter(
+      (s) => s.date.slice(0, 7) === monthKey
     );
-    if (recentSales.length === 0 && !recentMonthProductIds.has(product.id)) {
+    if (reportSales.length === 0 && !monthProductIds.has(product.id)) {
       continue;
     }
     products.push({
       ...product,
-      sales: recentSales,
+      sales: reportSales,
     });
   }
 
@@ -68,16 +91,20 @@ export const filterDatasetSince = (
   };
 };
 
-/** Collects a chronological list of sale events on or after `cutoff`. */
+/** Collects a chronological list of sale events for the given `monthKey`. */
 export const buildRecentFeed = (
   recentStats: Stats,
   recentDataset: Dataset,
-  cutoff: string
+  monthKey: string | null
 ): {
   events: RecentSaleEvent[];
   totalRevenue: number;
   totalCount: number;
 } => {
+  if (!monthKey) {
+    return { events: [], totalRevenue: 0, totalCount: 0 };
+  }
+
   const events: RecentSaleEvent[] = [];
   let totalRevenue = 0;
 
@@ -89,8 +116,8 @@ export const buildRecentFeed = (
   for (const photo of recentStats.photos) {
     for (let i = 0; i < photo.sales.length; i++) {
       const sale = photo.sales[i];
+      if (sale.date.slice(0, 7) !== monthKey) continue;
       const date = sale.date.slice(0, 10);
-      if (date < cutoff) continue;
       totalRevenue += sale.amount;
       events.push({
         id: `${photo.product.id}:${date}:${sale.partner ?? ''}:${i}`,
@@ -109,8 +136,8 @@ export const buildRecentFeed = (
     for (let i = 0; i < month.items.length; i++) {
       const item = month.items[i];
       if (item.productId !== null) continue;
+      if (item.date.slice(0, 7) !== monthKey) continue;
       const date = item.date.slice(0, 10);
-      if (date < cutoff) continue;
       totalRevenue += item.amount;
       events.push({
         id: `other:${month.year}-${month.month}:${date}:${i}`,
