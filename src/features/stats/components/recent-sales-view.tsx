@@ -1,4 +1,4 @@
-import { type ReactNode, useMemo } from 'react';
+import { type ReactNode, useMemo, useState } from 'react';
 import { useI18n } from '@/hooks/use-i18n';
 import { MOBILE_QUERY, useMediaQuery } from '@/hooks/use-media-query';
 import { CAVAN_ORIGIN } from '@/lib/cavan-client';
@@ -10,6 +10,7 @@ import { buildRecentFeed, type RecentSaleEvent } from '../utils/recent-sales';
 import { partnerLabel, shootTitle } from '../utils/shoot-labels';
 import { CardStat, RevenueBox } from './card-stat';
 import { MicroBadge } from './micro-badge';
+import { Pagination, TABLE_PAGE_SIZE } from './pagination';
 import { SortBar } from './sort-bar';
 import { SortHeader } from './sort-header';
 import { TableWrap } from './table-wrap';
@@ -37,6 +38,7 @@ export const RecentSalesView = ({
 }: RecentSalesViewProps) => {
   const { t } = useI18n();
   const mobile = useMediaQuery(MOBILE_QUERY);
+  const [page, setPage] = useState(1);
 
   const { events, totalRevenue, totalCount } = useMemo(
     () => buildRecentFeed(recentStats, recentDataset, monthKey),
@@ -66,6 +68,16 @@ export const RecentSalesView = ({
     events,
     accessors,
     'date'
+  );
+  const totalPages = Math.max(1, Math.ceil(sorted.length / TABLE_PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
+  const paged = useMemo(
+    () =>
+      sorted.slice(
+        (currentPage - 1) * TABLE_PAGE_SIZE,
+        currentPage * TABLE_PAGE_SIZE
+      ),
+    [sorted, currentPage]
   );
 
   const header = { sortKey, direction, onSort: toggle };
@@ -111,7 +123,7 @@ export const RecentSalesView = ({
             <p className={styles.table__empty}>{t('recent.empty')}</p>
           )}
           <div className={cardStyles.cards}>
-            {sorted.map((ev) => (
+            {paged.map((ev) => (
               <article key={ev.id} className={cardStyles.card}>
                 <div className={cardStyles.card__head}>
                   {ev.product?.thumbUrl ? (
@@ -178,114 +190,126 @@ export const RecentSalesView = ({
               </article>
             ))}
           </div>
+          <Pagination
+            page={currentPage}
+            totalItems={sorted.length}
+            onPageChange={setPage}
+          />
         </>
       ) : (
-        <TableWrap>
-          <table className={styles.table}>
-            <thead>
-              <tr>
-                <th
-                  aria-label={t('col.preview')}
-                  className={styles.table__pinned}
-                />
-                <SortHeader
-                  label={t('recent.col.date')}
-                  columnKey="date"
-                  {...header}
-                />
-                <SortHeader
-                  label={t('photos.col.photo')}
-                  columnKey="id"
-                  {...header}
-                />
-                <SortHeader
-                  label={t('col.shoot')}
-                  columnKey="shoot"
-                  {...header}
-                />
-                <SortHeader
-                  label={t('recent.col.partner')}
-                  columnKey="partner"
-                  {...header}
-                />
-                <SortHeader
-                  label={t('col.revenue')}
-                  columnKey="revenue"
-                  numeric
-                  className={styles.table__revenue}
-                  {...header}
-                />
-              </tr>
-            </thead>
-            <tbody>
-              {sorted.length === 0 && (
+        <>
+          <TableWrap>
+            <table className={styles.table}>
+              <thead>
                 <tr>
-                  <td colSpan={6} className={styles.table__empty}>
-                    {t('recent.empty')}
-                  </td>
+                  <th
+                    aria-label={t('col.preview')}
+                    className={styles.table__pinned}
+                  />
+                  <SortHeader
+                    label={t('recent.col.date')}
+                    columnKey="date"
+                    {...header}
+                  />
+                  <SortHeader
+                    label={t('photos.col.photo')}
+                    columnKey="id"
+                    {...header}
+                  />
+                  <SortHeader
+                    label={t('col.shoot')}
+                    columnKey="shoot"
+                    {...header}
+                  />
+                  <SortHeader
+                    label={t('recent.col.partner')}
+                    columnKey="partner"
+                    {...header}
+                  />
+                  <SortHeader
+                    label={t('col.revenue')}
+                    columnKey="revenue"
+                    numeric
+                    className={styles.table__revenue}
+                    {...header}
+                  />
                 </tr>
-              )}
-              {sorted.map((ev) => (
-                <tr key={ev.id}>
-                  <td className={styles.table__pinned}>
-                    {ev.product?.thumbUrl ? (
-                      <img
-                        src={ev.product.thumbUrl}
-                        alt=""
-                        loading="lazy"
-                        className={styles.table__thumb}
-                      />
-                    ) : (
-                      <div className={styles.table__thumb} />
-                    )}
-                  </td>
-                  <td className={styles.table__num}>{formatDate(ev.date)}</td>
-                  <td
-                    className={`${photoStyles.photoCell} ${styles.table__titleCell}`}
-                  >
-                    {ev.product ? (
-                      <>
-                        <a
-                          href={`${CAVAN_ORIGIN}/account/reporting/sales/product/${ev.product.id}`}
-                          target="_blank"
-                          rel="noreferrer"
-                          className={`${styles.table__primary} ${styles.table__link}`}
-                        >
-                          {ev.product.id}
-                        </a>{' '}
-                        <span className={styles.table__secondary}>
-                          {ev.product.fileName}
-                        </span>
-                        {ev.collection === 'micro' && <MicroBadge />}
-                        <div className={styles.table__secondary}>
-                          {ev.product.headline}
-                        </div>
-                      </>
-                    ) : (
-                      <>
-                        <span className={styles.table__primary}>
-                          {t('recent.otherSale')}
-                        </span>
-                        {ev.desc && (
+              </thead>
+              <tbody>
+                {sorted.length === 0 && (
+                  <tr>
+                    <td colSpan={6} className={styles.table__empty}>
+                      {t('recent.empty')}
+                    </td>
+                  </tr>
+                )}
+                {paged.map((ev) => (
+                  <tr key={ev.id}>
+                    <td className={styles.table__pinned}>
+                      {ev.product?.thumbUrl ? (
+                        <img
+                          src={ev.product.thumbUrl}
+                          alt=""
+                          loading="lazy"
+                          className={styles.table__thumb}
+                        />
+                      ) : (
+                        <div className={styles.table__thumb} />
+                      )}
+                    </td>
+                    <td className={styles.table__num}>{formatDate(ev.date)}</td>
+                    <td
+                      className={`${photoStyles.photoCell} ${styles.table__titleCell}`}
+                    >
+                      {ev.product ? (
+                        <>
+                          <a
+                            href={`${CAVAN_ORIGIN}/account/reporting/sales/product/${ev.product.id}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className={`${styles.table__primary} ${styles.table__link}`}
+                          >
+                            {ev.product.id}
+                          </a>{' '}
+                          <span className={styles.table__secondary}>
+                            {ev.product.fileName}
+                          </span>
+                          {ev.collection === 'micro' && <MicroBadge />}
                           <div className={styles.table__secondary}>
-                            {ev.desc}
+                            {ev.product.headline}
                           </div>
-                        )}
-                      </>
-                    )}
-                  </td>
-                  <td>{titleOf(ev)}</td>
-                  <td>{partnerLabel(ev.partner, t)}</td>
-                  <td
-                    className={`${styles.table__num} ${styles.table__revenue}`}
-                  >
-                    {formatMoney(ev.amount)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </TableWrap>
+                        </>
+                      ) : (
+                        <>
+                          <span className={styles.table__primary}>
+                            {t('recent.otherSale')}
+                          </span>
+                          {ev.desc && (
+                            <div className={styles.table__secondary}>
+                              {ev.desc}
+                            </div>
+                          )}
+                        </>
+                      )}
+                    </td>
+                    <td>{titleOf(ev)}</td>
+                    <td>{partnerLabel(ev.partner, t)}</td>
+                    <td
+                      className={`${styles.table__num} ${styles.table__revenue}`}
+                    >
+                      {formatMoney(ev.amount)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </TableWrap>
+          <Pagination
+            page={currentPage}
+            totalItems={sorted.length}
+            onPageChange={setPage}
+          />
+        </>
       )}
     </>
   );

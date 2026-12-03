@@ -16,6 +16,7 @@ import {
 } from '../utils/partner-columns';
 import { shootSubtitle, shootTitle } from '../utils/shoot-labels';
 import { ShootMicroBadge } from './micro-badge';
+import { Pagination, TABLE_PAGE_SIZE } from './pagination';
 import { PartnerCells, PartnerHeaders } from './partner-columns';
 import { ShootCards } from './shoot-cards';
 import { ShootDetails } from './shoot-details';
@@ -48,6 +49,7 @@ export const ShootsTable = ({
   const compact = useMediaQuery(COMPACT_QUERY);
   const mobile = useMediaQuery(MOBILE_QUERY);
   const [openKey, setOpenKey] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
 
   const accessors = useMemo<SortAccessors<ShootStat>>(
     () => ({
@@ -76,187 +78,219 @@ export const ShootsTable = ({
     accessors,
     'revenue'
   );
+  const totalPages = Math.max(1, Math.ceil(sorted.length / TABLE_PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
+  const paged = useMemo(
+    () =>
+      sorted.slice(
+        (currentPage - 1) * TABLE_PAGE_SIZE,
+        currentPage * TABLE_PAGE_SIZE
+      ),
+    [sorted, currentPage]
+  );
   const header = { sortKey, direction, onSort: toggle };
   const columnCount = 7 + partnerColumnCount(partners, compact);
 
   if (mobile) {
     return (
-      <ShootCards
-        shoots={sorted}
-        allShoots={shoots}
-        partners={partners}
-        manualShoots={manualShoots}
-        onManualShootsChange={onManualShootsChange}
-        onRenameShoot={onRenameShoot}
-        onMergeShoot={onMergeShoot}
-        onUnmergeShoot={onUnmergeShoot}
-        {...header}
-      />
+      <>
+        <ShootCards
+          shoots={paged}
+          allShoots={shoots}
+          partners={partners}
+          manualShoots={manualShoots}
+          onManualShootsChange={onManualShootsChange}
+          onRenameShoot={onRenameShoot}
+          onMergeShoot={onMergeShoot}
+          onUnmergeShoot={onUnmergeShoot}
+          {...header}
+        />
+        <Pagination
+          page={currentPage}
+          totalItems={sorted.length}
+          onPageChange={setPage}
+        />
+      </>
     );
   }
 
   return (
-    <TableWrap>
-      <table
-        className={`${styles.table} ${isDensePartnerTable(partners, compact) ? styles.table__dense : ''}`}
-      >
-        <thead>
-          <tr>
-            <th
-              aria-label={t('col.preview')}
-              className={styles.table__pinned}
-            />
-            <SortHeader label={t('col.shoot')} columnKey="title" {...header} />
-            <StackedSortHeader
-              columns={[
-                { label: t('shoots.col.created'), columnKey: 'createdAt' },
-                { label: t('shoots.col.onSale'), columnKey: 'onSale' },
-              ]}
-              className={styles.table__compact}
-              {...header}
-            />
-            <StackedSortHeader
-              columns={[
-                {
-                  label: t(
-                    compact
-                      ? 'shoots.col.publishedShort'
-                      : 'shoots.col.published'
-                  ),
-                  columnKey: 'published',
-                },
-                {
-                  label: t(
-                    compact ? 'shoots.col.soldShort' : 'shoots.col.sold'
-                  ),
-                  columnKey: 'sold',
-                },
-              ]}
-              numeric
-              {...header}
-            />
-            <SortHeader
-              label={t('col.sales')}
-              columnKey="sales"
-              numeric
-              {...header}
-            />
-            <SortHeader
-              label={t('col.revenue')}
-              columnKey="revenue"
-              numeric
-              className={styles.table__revenue}
-              {...header}
-            />
-            <SortHeader
-              label={t('shoots.col.perPhoto')}
-              columnKey="perPhoto"
-              numeric
-              {...header}
-            />
-            <PartnerHeaders partners={partners} compact={compact} {...header} />
-          </tr>
-        </thead>
-        <tbody>
-          {sorted.length === 0 && (
+    <>
+      <TableWrap>
+        <table
+          className={`${styles.table} ${isDensePartnerTable(partners, compact) ? styles.table__dense : ''}`}
+        >
+          <thead>
             <tr>
-              <td colSpan={columnCount} className={styles.table__empty}>
-                {t('shoots.empty')}
-              </td>
+              <th
+                aria-label={t('col.preview')}
+                className={styles.table__pinned}
+              />
+              <SortHeader
+                label={t('col.shoot')}
+                columnKey="title"
+                {...header}
+              />
+              <StackedSortHeader
+                columns={[
+                  { label: t('shoots.col.created'), columnKey: 'createdAt' },
+                  { label: t('shoots.col.onSale'), columnKey: 'onSale' },
+                ]}
+                className={styles.table__compact}
+                {...header}
+              />
+              <StackedSortHeader
+                columns={[
+                  {
+                    label: t(
+                      compact
+                        ? 'shoots.col.publishedShort'
+                        : 'shoots.col.published'
+                    ),
+                    columnKey: 'published',
+                  },
+                  {
+                    label: t(
+                      compact ? 'shoots.col.soldShort' : 'shoots.col.sold'
+                    ),
+                    columnKey: 'sold',
+                  },
+                ]}
+                numeric
+                {...header}
+              />
+              <SortHeader
+                label={t('col.sales')}
+                columnKey="sales"
+                numeric
+                {...header}
+              />
+              <SortHeader
+                label={t('col.revenue')}
+                columnKey="revenue"
+                numeric
+                className={styles.table__revenue}
+                {...header}
+              />
+              <SortHeader
+                label={t('shoots.col.perPhoto')}
+                columnKey="perPhoto"
+                numeric
+                {...header}
+              />
+              <PartnerHeaders
+                partners={partners}
+                compact={compact}
+                {...header}
+              />
             </tr>
-          )}
-          {sorted.map((shoot) => {
-            const key = shoot.key;
-            const isOpen = openKey === key;
-            return (
-              <Fragment key={key}>
-                <tr
-                  className={styles.table__clickable}
-                  onClick={() => setOpenKey(isOpen ? null : key)}
-                  aria-expanded={isOpen}
-                >
-                  <td className={styles.table__pinned}>
-                    {shoot.thumbUrl ? (
-                      <img
-                        src={shoot.thumbUrl}
-                        alt=""
-                        loading="lazy"
-                        className={`${styles.table__thumb} ${shoot.photos.length ? '' : styles.table__thumbUnsold}`}
-                      />
-                    ) : (
-                      <div className={styles.table__thumb} />
-                    )}
-                  </td>
-                  <td className={styles.table__titleCell}>
-                    <div className={styles.table__primary}>
-                      {shootTitle(shoot, t)}
-                      {shoot.kind === 'manual' && (
-                        <span className={shootStyles.manualBadge}>
-                          {t('shoots.badgeManual')}
-                        </span>
-                      )}
-                      <ShootMicroBadge shoot={shoot} />
-                    </div>
-                    <div className={styles.table__secondary}>
-                      {shootSubtitle(shoot, t)}
-                    </div>
-                  </td>
-                  <td className={styles.table__compact}>
-                    <div className={styles.table__stack}>
-                      <span>{formatDate(shoot.createdAt)}</span>
-                      <span>{formatDuration(shoot.publishedAt)}</span>
-                    </div>
-                  </td>
-                  <td className={styles.table__num}>
-                    <div className={styles.table__pairs}>
-                      <StackRow
-                        label={t('shoots.pair.published')}
-                        value={shoot.publishedCount ?? '—'}
-                      />
-                      <StackRow
-                        label={t('shoots.pair.sold')}
-                        value={shoot.photos.length}
-                      />
-                    </div>
-                  </td>
-                  <td className={styles.table__num}>{shoot.salesCount}</td>
-                  <td
-                    className={`${styles.table__num} ${styles.table__revenue}`}
+          </thead>
+          <tbody>
+            {sorted.length === 0 && (
+              <tr>
+                <td colSpan={columnCount} className={styles.table__empty}>
+                  {t('shoots.empty')}
+                </td>
+              </tr>
+            )}
+            {paged.map((shoot) => {
+              const key = shoot.key;
+              const isOpen = openKey === key;
+              return (
+                <Fragment key={key}>
+                  <tr
+                    className={styles.table__clickable}
+                    onClick={() => setOpenKey(isOpen ? null : key)}
+                    aria-expanded={isOpen}
                   >
-                    {formatMoney(shoot.revenue)}
-                  </td>
-                  <td className={styles.table__num}>
-                    {shoot.revenuePerPhoto === null
-                      ? '—'
-                      : formatMoney(shoot.revenuePerPhoto)}
-                  </td>
-                  <PartnerCells
-                    partners={partners}
-                    byPartner={shoot.byPartner}
-                    compact={compact}
-                    sortKey={sortKey}
-                  />
-                </tr>
-                {isOpen && (
-                  <tr>
-                    <td colSpan={columnCount} className={shootStyles.details}>
-                      <ShootDetails
-                        shoot={shoot}
-                        manualShoots={manualShoots}
-                        onManualShootsChange={onManualShootsChange}
-                        onRenameShoot={onRenameShoot}
-                        shoots={shoots}
-                        onMergeShoot={onMergeShoot}
-                        onUnmergeShoot={onUnmergeShoot}
-                      />
+                    <td className={styles.table__pinned}>
+                      {shoot.thumbUrl ? (
+                        <img
+                          src={shoot.thumbUrl}
+                          alt=""
+                          loading="lazy"
+                          className={`${styles.table__thumb} ${shoot.photos.length ? '' : styles.table__thumbUnsold}`}
+                        />
+                      ) : (
+                        <div className={styles.table__thumb} />
+                      )}
                     </td>
+                    <td className={styles.table__titleCell}>
+                      <div className={styles.table__primary}>
+                        {shootTitle(shoot, t)}
+                        {shoot.kind === 'manual' && (
+                          <span className={shootStyles.manualBadge}>
+                            {t('shoots.badgeManual')}
+                          </span>
+                        )}
+                        <ShootMicroBadge shoot={shoot} />
+                      </div>
+                      <div className={styles.table__secondary}>
+                        {shootSubtitle(shoot, t)}
+                      </div>
+                    </td>
+                    <td className={styles.table__compact}>
+                      <div className={styles.table__stack}>
+                        <span>{formatDate(shoot.createdAt)}</span>
+                        <span>{formatDuration(shoot.publishedAt)}</span>
+                      </div>
+                    </td>
+                    <td className={styles.table__num}>
+                      <div className={styles.table__pairs}>
+                        <StackRow
+                          label={t('shoots.pair.published')}
+                          value={shoot.publishedCount ?? '—'}
+                        />
+                        <StackRow
+                          label={t('shoots.pair.sold')}
+                          value={shoot.photos.length}
+                        />
+                      </div>
+                    </td>
+                    <td className={styles.table__num}>{shoot.salesCount}</td>
+                    <td
+                      className={`${styles.table__num} ${styles.table__revenue}`}
+                    >
+                      {formatMoney(shoot.revenue)}
+                    </td>
+                    <td className={styles.table__num}>
+                      {shoot.revenuePerPhoto === null
+                        ? '—'
+                        : formatMoney(shoot.revenuePerPhoto)}
+                    </td>
+                    <PartnerCells
+                      partners={partners}
+                      byPartner={shoot.byPartner}
+                      compact={compact}
+                      sortKey={sortKey}
+                    />
                   </tr>
-                )}
-              </Fragment>
-            );
-          })}
-        </tbody>
-      </table>
-    </TableWrap>
+                  {isOpen && (
+                    <tr>
+                      <td colSpan={columnCount} className={shootStyles.details}>
+                        <ShootDetails
+                          shoot={shoot}
+                          manualShoots={manualShoots}
+                          onManualShootsChange={onManualShootsChange}
+                          onRenameShoot={onRenameShoot}
+                          shoots={shoots}
+                          onMergeShoot={onMergeShoot}
+                          onUnmergeShoot={onUnmergeShoot}
+                        />
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
+              );
+            })}
+          </tbody>
+        </table>
+      </TableWrap>
+      <Pagination
+        page={currentPage}
+        totalItems={sorted.length}
+        onPageChange={setPage}
+      />
+    </>
   );
 };

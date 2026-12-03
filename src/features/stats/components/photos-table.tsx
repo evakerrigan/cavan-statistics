@@ -23,6 +23,7 @@ import { PhotoCards } from './photo-cards';
 import { SortHeader } from './sort-header';
 import { TableWrap } from './table-wrap';
 import { MicroBadge } from './micro-badge';
+import { Pagination, TABLE_PAGE_SIZE } from './pagination';
 import styles from './table.module.scss';
 import photoStyles from './photos-table.module.scss';
 
@@ -45,6 +46,7 @@ export const PhotosTable = ({
   const compact = useMediaQuery(COMPACT_QUERY);
   const mobile = useMediaQuery(MOBILE_QUERY);
   const [query, setQuery] = useState('');
+  const [page, setPage] = useState(1);
 
   const shootTitles = useMemo(
     () => new Map(shoots.map((s) => [s.key, shootTitle(s, t)])),
@@ -87,6 +89,16 @@ export const PhotosTable = ({
     accessors,
     'revenue'
   );
+  const totalPages = Math.max(1, Math.ceil(sorted.length / TABLE_PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
+  const paged = useMemo(
+    () =>
+      sorted.slice(
+        (currentPage - 1) * TABLE_PAGE_SIZE,
+        currentPage * TABLE_PAGE_SIZE
+      ),
+    [sorted, currentPage]
+  );
   const header = { sortKey, direction, onSort: toggle };
 
   const emptyLabel = query
@@ -99,128 +111,145 @@ export const PhotosTable = ({
         <input
           type="search"
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setPage(1);
+          }}
           placeholder={t('photos.search')}
           className={photoStyles.search}
         />
         {toolbarEnd}
       </div>
       {mobile ? (
-        <PhotoCards
-          photos={sorted}
-          partners={partners}
-          shootTitleOf={titleOf}
-          emptyText={emptyLabel}
-          {...header}
-        />
+        <>
+          <PhotoCards
+            photos={paged}
+            partners={partners}
+            shootTitleOf={titleOf}
+            emptyText={emptyLabel}
+            {...header}
+          />
+          <Pagination
+            page={currentPage}
+            totalItems={sorted.length}
+            onPageChange={setPage}
+          />
+        </>
       ) : (
-        <TableWrap>
-          <table
-            className={`${styles.table} ${isDensePartnerTable(partners, compact) ? styles.table__dense : ''}`}
-          >
-            <thead>
-              <tr>
-                <th
-                  aria-label={t('col.preview')}
-                  className={styles.table__pinned}
-                />
-                <SortHeader
-                  label={t('photos.col.photo')}
-                  columnKey="id"
-                  {...header}
-                />
-                <SortHeader
-                  label={t('col.shoot')}
-                  columnKey="shoot"
-                  {...header}
-                />
-                <SortHeader
-                  label={t('col.sales')}
-                  columnKey="sales"
-                  numeric
-                  {...header}
-                />
-                <SortHeader
-                  label={t('col.revenue')}
-                  columnKey="revenue"
-                  numeric
-                  className={styles.table__revenue}
-                  {...header}
-                />
-                <PartnerHeaders
-                  partners={partners}
-                  compact={compact}
-                  {...header}
-                />
-                <SortHeader
-                  label={t('photos.col.lastSale')}
-                  columnKey="lastSale"
-                  numeric
-                  {...header}
-                />
-              </tr>
-            </thead>
-            <tbody>
-              {sorted.length === 0 && (
+        <>
+          <TableWrap>
+            <table
+              className={`${styles.table} ${isDensePartnerTable(partners, compact) ? styles.table__dense : ''}`}
+            >
+              <thead>
                 <tr>
-                  <td
-                    colSpan={6 + partnerColumnCount(partners, compact)}
-                    className={styles.table__empty}
-                  >
-                    {emptyLabel}
-                  </td>
-                </tr>
-              )}
-              {sorted.map((photo) => (
-                <tr key={photo.product.id}>
-                  <td className={styles.table__pinned}>
-                    <img
-                      src={photo.product.thumbUrl}
-                      alt=""
-                      loading="lazy"
-                      className={styles.table__thumb}
-                    />
-                  </td>
-                  <td
-                    className={`${photoStyles.photoCell} ${styles.table__titleCell}`}
-                  >
-                    <a
-                      href={`${CAVAN_ORIGIN}/account/reporting/sales/product/${photo.product.id}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className={`${styles.table__primary} ${styles.table__link}`}
-                    >
-                      {photo.product.id}
-                    </a>{' '}
-                    <span className={styles.table__secondary}>
-                      {photo.product.fileName}
-                    </span>
-                    {photo.collection === 'micro' && <MicroBadge />}
-                    <div className={styles.table__secondary}>
-                      {photo.product.headline}
-                    </div>
-                  </td>
-                  <td>{titleOf(photo)}</td>
-                  <td className={styles.table__num}>{photo.sales.length}</td>
-                  <td
-                    className={`${styles.table__num} ${styles.table__revenue}`}
-                  >
-                    {formatMoney(photo.revenue)}
-                  </td>
-                  <PartnerCells
-                    partners={partners}
-                    byPartner={photo.byPartner}
-                    compact={compact}
-                    sortKey={sortKey}
+                  <th
+                    aria-label={t('col.preview')}
+                    className={styles.table__pinned}
                   />
-                  <td className={styles.table__num}>
-                    {formatDate(photo.lastSale)}
-                  </td>
+                  <SortHeader
+                    label={t('photos.col.photo')}
+                    columnKey="id"
+                    {...header}
+                  />
+                  <SortHeader
+                    label={t('col.shoot')}
+                    columnKey="shoot"
+                    {...header}
+                  />
+                  <SortHeader
+                    label={t('col.sales')}
+                    columnKey="sales"
+                    numeric
+                    {...header}
+                  />
+                  <SortHeader
+                    label={t('col.revenue')}
+                    columnKey="revenue"
+                    numeric
+                    className={styles.table__revenue}
+                    {...header}
+                  />
+                  <PartnerHeaders
+                    partners={partners}
+                    compact={compact}
+                    {...header}
+                  />
+                  <SortHeader
+                    label={t('photos.col.lastSale')}
+                    columnKey="lastSale"
+                    numeric
+                    {...header}
+                  />
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </TableWrap>
+              </thead>
+              <tbody>
+                {sorted.length === 0 && (
+                  <tr>
+                    <td
+                      colSpan={6 + partnerColumnCount(partners, compact)}
+                      className={styles.table__empty}
+                    >
+                      {emptyLabel}
+                    </td>
+                  </tr>
+                )}
+                {paged.map((photo) => (
+                  <tr key={photo.product.id}>
+                    <td className={styles.table__pinned}>
+                      <img
+                        src={photo.product.thumbUrl}
+                        alt=""
+                        loading="lazy"
+                        className={styles.table__thumb}
+                      />
+                    </td>
+                    <td
+                      className={`${photoStyles.photoCell} ${styles.table__titleCell}`}
+                    >
+                      <a
+                        href={`${CAVAN_ORIGIN}/account/reporting/sales/product/${photo.product.id}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className={`${styles.table__primary} ${styles.table__link}`}
+                      >
+                        {photo.product.id}
+                      </a>{' '}
+                      <span className={styles.table__secondary}>
+                        {photo.product.fileName}
+                      </span>
+                      {photo.collection === 'micro' && <MicroBadge />}
+                      <div className={styles.table__secondary}>
+                        {photo.product.headline}
+                      </div>
+                    </td>
+                    <td>{titleOf(photo)}</td>
+                    <td className={styles.table__num}>{photo.sales.length}</td>
+                    <td
+                      className={`${styles.table__num} ${styles.table__revenue}`}
+                    >
+                      {formatMoney(photo.revenue)}
+                    </td>
+                    <PartnerCells
+                      partners={partners}
+                      byPartner={photo.byPartner}
+                      compact={compact}
+                      sortKey={sortKey}
+                    />
+                    <td className={styles.table__num}>
+                      {formatDate(photo.lastSale)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </TableWrap>
+          <Pagination
+            page={currentPage}
+            totalItems={sorted.length}
+            onPageChange={setPage}
+          />
+        </>
       )}
     </>
   );
