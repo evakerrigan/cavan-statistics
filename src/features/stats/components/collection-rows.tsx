@@ -33,6 +33,7 @@ export const CollectionRows = ({
   if (!collections.length) return null;
 
   const columns: Column[] = [
+    { label: 'stats.photos', value: (c) => c.publishedPhotos },
     {
       label: 'stats.earned',
       value: (c) => formatMoney(c.revenue),

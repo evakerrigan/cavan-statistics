@@ -88,6 +88,11 @@ type RawProductHistoryResponse = {
   };
 };
 
+type RawBatchItemSummary = {
+  collection_id: number | null;
+  is_published: number;
+};
+
 type RawBatchSummary = {
   id: number;
   status: string;
@@ -95,6 +100,8 @@ type RawBatchSummary = {
   created_at: string;
   items_count: number;
   published_items_count: number;
+  rejected_items_count?: number;
+  items?: RawBatchItemSummary[];
 };
 
 type RawBatchListResponse = {
@@ -106,7 +113,7 @@ type RawBatchListResponse = {
 };
 
 type RawBatchResponse = {
-  batch: RawBatchSummary & {
+  batch: Omit<RawBatchSummary, 'items'> & {
     shoot_title: string | null;
     items: {
       id: number;
@@ -237,6 +244,9 @@ export const fetchProductHistory = async (
   };
 };
 
+const MACRO_COLLECTION_ID = 2;
+const MICRO_COLLECTION_ID = 3;
+
 export const fetchCompletedBatchPage = async (
   session: CavanSession,
   page: number
@@ -249,11 +259,28 @@ export const fetchCompletedBatchPage = async (
   });
   return {
     lastPage: data.results.last_page,
-    batches: data.results.data.filter((b) => b.status === 'completed'),
+    batches: data.results.data
+      .filter((b) => b.status === 'completed')
+      .map(({ items, ...rest }) => ({
+        ...rest,
+        macro_items_count: items
+          ? items.filter(
+              (i) => i.is_published && i.collection_id === MACRO_COLLECTION_ID
+            ).length
+          : rest.published_items_count,
+        micro_items_count: items
+          ? items.filter(
+              (i) => i.is_published && i.collection_id === MICRO_COLLECTION_ID
+            ).length
+          : 0,
+      })),
   };
 };
 
-export type BatchSummary = RawBatchSummary;
+export type BatchSummary = Omit<RawBatchSummary, 'items'> & {
+  macro_items_count: number;
+  micro_items_count: number;
+};
 
 export const fetchShoot = async (
   session: CavanSession,

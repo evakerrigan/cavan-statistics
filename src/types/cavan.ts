@@ -114,6 +114,18 @@ export type PaymentHistoryItem = {
   method: string | null;
 };
 
+export type SubmissionStats = {
+  shoots: number;
+  submitted: number;
+  /** Accepted into the Macro collection (`collection_id === 2`). */
+  accepted: number;
+  /** Accepted into the Micro collection (`collection_id === 3`). */
+  micro?: number;
+  rejected: number;
+  /** Earliest submission date (`YYYY-MM-DD`) in Submit Content. */
+  sinceDate?: string | null;
+};
+
 export type Dataset = {
   /** ISO timestamp of the last successful sync. */
   syncedAt: string;
@@ -128,6 +140,8 @@ export type Dataset = {
   /** Every image in the portfolio. Missing in older synced data. */
   portfolio?: PortfolioItem[];
   shoots: Shoot[];
+  /** Aggregated acceptance stats across all completed submissions (including 0-accepted). */
+  submissionStats?: SubmissionStats;
   products: Product[];
   months: MonthSales[];
   /** Current unpaid balance on Cavan. Missing in older synced data. */

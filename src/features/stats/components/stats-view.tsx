@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useI18n } from '@/hooks/use-i18n';
 import type { MessageKey } from '@/lib/i18n';
 import type { Dataset } from '@/types/cavan';
-import { formatMoney } from '@/utils/format';
+import { formatDate, formatMoney, formatPercent } from '@/utils/format';
 import { useManualShoots } from '../hooks/use-manual-shoots';
 import { useShootMerges } from '../hooks/use-shoot-merges';
 import { useShootTitles } from '../hooks/use-shoot-titles';
@@ -70,6 +70,14 @@ export const StatsView = ({ dataset }: StatsViewProps) => {
   const missing = Math.round((stats.cavanTotal - stats.revenue) * 100) / 100;
   const matchedShoots = stats.shoots.filter((s) => s.kind !== 'unmatched');
   const unmatched = stats.shoots.find((s) => s.kind === 'unmatched');
+  const subStats = dataset.submissionStats;
+  const totalSubmitted = subStats ? subStats.submitted : 0;
+  const sinceDate =
+    subStats?.sinceDate ??
+    dataset.shoots.reduce<string | null>((min, s) => {
+      const day = s.createdAt?.slice(0, 10);
+      return day && (!min || day < min) ? day : min;
+    }, null);
 
   return (
     <div className={styles.stats}>
@@ -114,6 +122,50 @@ export const StatsView = ({ dataset }: StatsViewProps) => {
               ? '—'
               : formatMoney(stats.revenuePerPortfolioPhoto)}
           </div>
+        </div>
+        <div
+          className={styles.tile}
+          title={
+            subStats && totalSubmitted > 0
+              ? sinceDate
+                ? t('stats.acceptanceHintSince', {
+                    shoots: subStats.shoots,
+                    submitted: subStats.submitted,
+                    accepted: subStats.accepted,
+                    micro: subStats.micro ?? 0,
+                    rejected: subStats.rejected,
+                    date: formatDate(sinceDate),
+                  })
+                : t('stats.acceptanceHint', {
+                    shoots: subStats.shoots,
+                    submitted: subStats.submitted,
+                    accepted: subStats.accepted,
+                    micro: subStats.micro ?? 0,
+                    rejected: subStats.rejected,
+                  })
+              : undefined
+          }
+        >
+          <div className={styles.tile__label}>{t('stats.acceptanceRate')}</div>
+          <div className={styles.tile__value}>
+            {subStats && totalSubmitted > 0
+              ? formatPercent(subStats.accepted / totalSubmitted)
+              : '—'}
+          </div>
+          {subStats && totalSubmitted > 0 && (
+            <div className={styles.tile__sub}>
+              {sinceDate
+                ? t('stats.acceptanceSubSince', {
+                    accepted: subStats.accepted,
+                    total: totalSubmitted,
+                    date: formatDate(sinceDate),
+                  })
+                : t('stats.acceptanceSub', {
+                    accepted: subStats.accepted,
+                    total: totalSubmitted,
+                  })}
+            </div>
+          )}
         </div>
         <div className={styles.tile}>
           <div className={styles.tile__label}>{t('stats.pendingPayout')}</div>

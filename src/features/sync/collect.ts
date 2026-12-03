@@ -18,6 +18,7 @@ import type {
   Product,
   Sale,
   Shoot,
+  SubmissionStats,
 } from '@/types/cavan';
 import { saleKey } from '@/utils/sales';
 import {
@@ -575,6 +576,35 @@ export const collectDataset = async (
         fetched.get(b.id) ?? { ...previousShoots.get(b.id)!, title: b.title }
     );
 
+    const submissionStats: SubmissionStats = {
+      shoots: 0,
+      submitted: 0,
+      accepted: 0,
+      micro: 0,
+      rejected: 0,
+    };
+    let earliestDate: string | null = null;
+    for (const b of batchSummaries) {
+      submissionStats.shoots++;
+      if (b.created_at) {
+        const day = b.created_at.slice(0, 10);
+        if (!earliestDate || day < earliestDate) earliestDate = day;
+      }
+      const macro = b.macro_items_count ?? b.published_items_count;
+      const micro = b.micro_items_count ?? 0;
+      const rejected =
+        b.rejected_items_count ??
+        Math.max(0, b.items_count - b.published_items_count);
+      submissionStats.submitted += Math.max(
+        b.items_count,
+        b.published_items_count + rejected
+      );
+      submissionStats.accepted += macro;
+      submissionStats.micro = (submissionStats.micro ?? 0) + micro;
+      submissionStats.rejected += rejected;
+    }
+    if (earliestDate) submissionStats.sinceDate = earliestDate;
+
     await clearPartialSync();
 
     return {
@@ -584,6 +614,7 @@ export const collectDataset = async (
       portfolioSize,
       portfolio,
       shoots,
+      submissionStats,
       products,
       months,
       balanceTotal: accountStats.balanceTotal,
