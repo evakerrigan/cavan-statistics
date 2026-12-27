@@ -72,6 +72,7 @@ type CavanPartialSync = {
   portfolioComplete?: boolean;
   portfolioLastPage?: number;
   portfolioPagesDone: number[];
+  portfolioByPage?: Record<number, PortfolioItem[]>;
   portfolioItems: PortfolioItem[];
   monthsComplete?: boolean;
   monthsByKey: Record<string, MonthSales>;
@@ -89,6 +90,7 @@ const emptyPartial = (full: boolean): CavanPartialSync => ({
   updatedAt: Date.now(),
   full,
   portfolioPagesDone: [],
+  portfolioByPage: {},
   portfolioItems: [],
   monthsByKey: {},
   monthsDoneKeys: [],
@@ -97,6 +99,40 @@ const emptyPartial = (full: boolean): CavanPartialSync => ({
   shootsDoneIds: [],
   fetchedShoots: [],
 });
+
+const hasProgress = (partial: Partial<CavanPartialSync>): boolean =>
+  (partial.portfolioPagesDone?.length ?? 0) > 0 ||
+  (partial.monthsDoneKeys?.length ?? 0) > 0 ||
+  (partial.productsDoneIds?.length ?? 0) > 0 ||
+  (partial.shootsDoneIds?.length ?? 0) > 0 ||
+  Boolean(partial.batchSummaries) ||
+  Boolean(partial.overview);
+
+export const hasUsablePartialSync = (raw: unknown): boolean => {
+  if (!raw || typeof raw !== 'object') return false;
+  const partial = raw as Partial<CavanPartialSync>;
+  if (typeof partial.updatedAt !== 'number') return false;
+  if (Date.now() - partial.updatedAt >= PARTIAL_TTL_MS) return false;
+  return hasProgress(partial);
+};
+
+const flattenPortfolioPages = (
+  byPage: Record<number, PortfolioItem[]>
+): PortfolioItem[] => {
+  const seen = new Set<number>();
+  const items: PortfolioItem[] = [];
+  const pages = Object.keys(byPage)
+    .map(Number)
+    .sort((a, b) => a - b);
+  for (const page of pages) {
+    for (const item of byPage[page] ?? []) {
+      if (seen.has(item.id)) continue;
+      seen.add(item.id);
+      items.push(item);
+    }
+  }
+  return items;
+};
 
 const createEtaEstimator = () => {
   let totalMs = CAVAN_AVG_REQ_MS * 2;
@@ -301,28 +337,60 @@ export const collectDataset = async (
   let partial: CavanPartialSync | null = null;
   if (resume) {
     const saved = await loadPartialSync<CavanPartialSync>();
-    if (saved && Date.now() - saved.updatedAt < PARTIAL_TTL_MS) {
+    if (hasUsablePartialSync(saved)) {
       partial = saved;
     }
   } else {
     await clearPartialSync();
   }
 
-  let full = partial ? partial.full : forceFull || !previous;
-  if (!partial) {
-    partial = emptyPartial(full);
-  }
-  const activePartial = partial;
+  onProgress({ step: 'connect', done: 0, total: 1 });
+  const session = await openCavanSession({ signal });
+
+  let activePartial = partial ?? emptyPartial(forceFull || !previous);
   const checkpoint = async () => {
+    if (!hasProgress(activePartial)) return;
     activePartial.updatedAt = Date.now();
     await savePartialSync(activePartial);
   };
 
-  onProgress({ step: 'connect', done: 0, total: 1 });
-  const session = await openCavanSession({ signal });
-
   try {
     throwIfAborted(signal);
+    const currentPhotographerId = await session.photographerId();
+
+    if (
+      partial &&
+      partial.photographerId != null &&
+      currentPhotographerId != null &&
+      partial.photographerId !== currentPhotographerId
+    ) {
+      logSyncEvent(
+        'account changed since pause, discarding partial sync',
+        'connect'
+      );
+      await clearPartialSync();
+      partial = null;
+      activePartial = emptyPartial(forceFull || !previous);
+    }
+
+    let effectivePrevious = previous;
+    if (
+      effectivePrevious &&
+      effectivePrevious.photographerId != null &&
+      currentPhotographerId != null &&
+      effectivePrevious.photographerId !== currentPhotographerId
+    ) {
+      logSyncEvent(
+        'account changed since last sync, running full sync',
+        'connect'
+      );
+      effectivePrevious = null;
+    }
+
+    let full = partial ? partial.full : forceFull || !effectivePrevious;
+    activePartial.full = full;
+    activePartial.photographerId = currentPhotographerId;
+
     const overview =
       activePartial.overview ?? (await fetchSalesOverview(session));
     activePartial.overview = overview;
@@ -335,15 +403,58 @@ export const collectDataset = async (
     // 1. The whole portfolio: links every image to its Cavan shoot, and its
     // oldest image tells where the sales history starts. Always fetched
     // again — it is only a few requests and catches new uploads.
-    const photographerId =
-      activePartial.photographerId !== undefined
-        ? activePartial.photographerId
-        : await session.photographerId();
-    activePartial.photographerId = photographerId;
+    const photographerId = currentPhotographerId;
 
     if (!activePartial.portfolioComplete) {
+      const byPage: Record<number, PortfolioItem[]> = {
+        ...(activePartial.portfolioByPage ?? {}),
+      };
       const donePages = new Set(activePartial.portfolioPagesDone);
       let portfolioPages = activePartial.portfolioLastPage ?? 1;
+
+      // On resume, re-check page 1 to detect new uploads shifting pages, and
+      // re-fetch the highest previously saved page in case it grew.
+      if (donePages.size > 0) {
+        onProgress({
+          step: 'portfolio',
+          done: 0,
+          total: portfolioPages,
+          avgRequestMs: eta.avgMs(),
+        });
+        const t0 = Date.now();
+        const page1 = await fetchPortfolioPage(session, 1, photographerId);
+        eta.record(Date.now() - t0);
+
+        const prevPage1 = byPage[1];
+        const page1Changed =
+          !prevPage1 ||
+          page1.lastPage !== portfolioPages ||
+          page1.items.length !== prevPage1.length ||
+          page1.items.some((item, idx) => prevPage1[idx]?.id !== item.id);
+
+        if (page1Changed) {
+          donePages.clear();
+          for (const key of Object.keys(byPage)) delete byPage[Number(key)];
+          activePartial.portfolioPagesDone = [];
+        } else {
+          const maxDonePage = Math.max(...donePages);
+          if (maxDonePage > 1) {
+            donePages.delete(maxDonePage);
+            activePartial.portfolioPagesDone = [...donePages];
+          }
+        }
+
+        portfolioPages = page1.lastPage;
+        activePartial.portfolioLastPage = portfolioPages;
+        byPage[1] = page1.items;
+        if (!donePages.has(1)) {
+          donePages.add(1);
+          activePartial.portfolioPagesDone.push(1);
+        }
+        activePartial.portfolioByPage = byPage;
+        activePartial.portfolioItems = flattenPortfolioPages(byPage);
+      }
+
       let sinceSave = 0;
 
       for (let page = 1; page <= portfolioPages; page++) {
@@ -360,9 +471,13 @@ export const collectDataset = async (
 
         portfolioPages = result.lastPage;
         activePartial.portfolioLastPage = portfolioPages;
-        activePartial.portfolioPagesDone.push(page);
-        donePages.add(page);
-        activePartial.portfolioItems.push(...result.items);
+        byPage[page] = result.items;
+        if (!donePages.has(page)) {
+          donePages.add(page);
+          activePartial.portfolioPagesDone.push(page);
+        }
+        activePartial.portfolioByPage = byPage;
+        activePartial.portfolioItems = flattenPortfolioPages(byPage);
 
         sinceSave += 1;
         if (sinceSave >= CHECKPOINT_EVERY) {
@@ -392,7 +507,7 @@ export const collectDataset = async (
     if (activePartial.monthsComplete && activePartial.changedProductIds) {
       months = Object.values(activePartial.monthsByKey);
       changedProductIds = activePartial.changedProductIds;
-    } else if (full || !previous) {
+    } else if (full || !effectivePrevious) {
       months = await fetchAllMonths(
         session,
         overview.total,
@@ -408,7 +523,7 @@ export const collectDataset = async (
       await checkpoint();
     } else {
       // Recent months, plus every month since the previous update.
-      const since = new Date(previous.syncedAt);
+      const since = new Date(effectivePrevious.syncedAt);
       const elapsed =
         monthIndex(monthsBack(1)[0]) -
         monthIndex({ year: since.getFullYear(), month: since.getMonth() + 1 });
@@ -425,7 +540,9 @@ export const collectDataset = async (
       );
       const refetched = new Set(calendar.map(monthIndex));
       months = [
-        ...previous.months.filter((m) => !refetched.has(monthIndex(m))),
+        ...effectivePrevious.months.filter(
+          (m) => !refetched.has(monthIndex(m))
+        ),
         ...fresh,
       ];
       changedProductIds = productIdsIn(fresh);
@@ -460,7 +577,7 @@ export const collectDataset = async (
     // 3. Sales history (with partner) of every image that sold. Partners
     // known from earlier updates stay until the user asks for a full update.
     const productsById = new Map<number, Product>(
-      full ? [] : (previous?.products ?? []).map((p) => [p.id, p])
+      full ? [] : (effectivePrevious?.products ?? []).map((p) => [p.id, p])
     );
     for (const savedProduct of activePartial.fetchedProducts) {
       productsById.set(
@@ -527,7 +644,7 @@ export const collectDataset = async (
     }
 
     const previousShoots = new Map(
-      full ? [] : (previous?.shoots ?? []).map((s) => [s.id, s])
+      full ? [] : (effectivePrevious?.shoots ?? []).map((s) => [s.id, s])
     );
     const withPhotos = batchSummaries.filter(
       (b) => b.published_items_count > 0
@@ -605,10 +722,9 @@ export const collectDataset = async (
     }
     if (earliestDate) submissionStats.sinceDate = earliestDate;
 
-    await clearPartialSync();
-
     return {
       syncedAt: new Date().toISOString(),
+      photographerId: currentPhotographerId,
       cavanTotal: overview.total,
       cavanDownloads: overview.downloads,
       portfolioSize,

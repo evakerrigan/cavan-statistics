@@ -31,6 +31,8 @@ export const en = {
   'sync.errorHttp': 'Cavan responded with error {status}.',
   'sync.errorNetwork':
     'Connection lost or the Cavan tab was closed. Progress is saved — check your internet and click “Resume”.',
+  'sync.errorConcurrent':
+    'Another sync is already running in another tab. Wait for it to finish.',
   'sync.copyReport': 'Copy error report',
   'sync.reportCopied': 'Copied',
   'progress.connect': 'Connecting to Cavan',
@@ -229,6 +231,8 @@ export const ru: Messages = {
   'sync.errorHttp': 'Cavan ответил ошибкой {status}.',
   'sync.errorNetwork':
     'Пропало соединение или была закрыта вкладка Cavan. Прогресс сохранён — проверьте интернет и нажмите «Продолжить».',
+  'sync.errorConcurrent':
+    'Обновление уже запущено в другой вкладке. Дождитесь его завершения.',
   'sync.copyReport': 'Скопировать отчёт об ошибке',
   'sync.reportCopied': 'Скопировано',
   'progress.connect': 'Подключаюсь к Cavan',

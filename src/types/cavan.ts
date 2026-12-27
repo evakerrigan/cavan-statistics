@@ -129,6 +129,8 @@ export type SubmissionStats = {
 export type Dataset = {
   /** ISO timestamp of the last successful sync. */
   syncedAt: string;
+  /** Cavan photographer ID of the account this dataset belongs to. */
+  photographerId?: number | null;
   /** Lifetime earnings as reported by Cavan, used to check completeness. */
   cavanTotal: number;
   cavanDownloads: number;

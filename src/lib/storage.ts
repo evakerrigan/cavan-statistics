@@ -12,6 +12,13 @@ const SHOOT_TITLES_KEY = 'shootTitles';
 const SHOOT_MERGES_KEY = 'shootMerges';
 const HIDDEN_CHART_YEARS_KEY = 'hiddenChartYears';
 const PARTIAL_SYNC_KEY = 'partialSync';
+const SYNC_LOCK_KEY = 'syncLock';
+const SYNC_LOCK_TTL_MS = 60_000;
+
+type SyncLock = {
+  owner: string;
+  updatedAt: number;
+};
 
 // Outside the extension (plain `npm run dev`) chrome.storage is unavailable,
 // so fall back to localStorage to keep the UI usable while developing.
@@ -19,11 +26,11 @@ const hasChromeStorage = () =>
   typeof chrome !== 'undefined' && !!chrome.storage?.local;
 
 const read = async <T>(key: string): Promise<T | null> => {
-  if (hasChromeStorage()) {
-    const stored = await chrome.storage.local.get(key);
-    return (stored[key] as T | undefined) ?? null;
-  }
   try {
+    if (hasChromeStorage()) {
+      const stored = await chrome.storage.local.get(key);
+      return (stored[key] as T | undefined) ?? null;
+    }
     const raw = localStorage.getItem(key);
     return raw ? (JSON.parse(raw) as T) : null;
   } catch {
@@ -80,6 +87,43 @@ export const clearPartialSync = async (): Promise<void> => {
   }
   try {
     localStorage.removeItem(PARTIAL_SYNC_KEY);
+  } catch {
+    // Ignore when storage is unavailable.
+  }
+};
+
+export const acquireSyncLock = async (owner: string): Promise<boolean> => {
+  const current = await read<SyncLock>(SYNC_LOCK_KEY);
+  if (
+    current &&
+    current.owner !== owner &&
+    Date.now() - current.updatedAt < SYNC_LOCK_TTL_MS
+  ) {
+    return false;
+  }
+  await write(SYNC_LOCK_KEY, {
+    owner,
+    updatedAt: Date.now(),
+  } satisfies SyncLock);
+  return true;
+};
+
+export const refreshSyncLock = async (owner: string): Promise<void> => {
+  await write(SYNC_LOCK_KEY, {
+    owner,
+    updatedAt: Date.now(),
+  } satisfies SyncLock).catch(() => undefined);
+};
+
+export const releaseSyncLock = async (owner: string): Promise<void> => {
+  const current = await read<SyncLock>(SYNC_LOCK_KEY);
+  if (current && current.owner !== owner) return;
+  if (hasChromeStorage()) {
+    await chrome.storage.local.remove(SYNC_LOCK_KEY).catch(() => undefined);
+    return;
+  }
+  try {
+    localStorage.removeItem(SYNC_LOCK_KEY);
   } catch {
     // Ignore when storage is unavailable.
   }

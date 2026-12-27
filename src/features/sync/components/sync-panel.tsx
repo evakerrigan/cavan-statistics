@@ -11,18 +11,38 @@ import {
 } from '@/lib/cavan-client';
 import type { Translate } from '@/lib/i18n';
 import { SyncPausedError } from '@/lib/request-pacing';
-import { loadPartialSync, saveDataset } from '@/lib/storage';
+import {
+  acquireSyncLock,
+  clearPartialSync,
+  loadPartialSync,
+  refreshSyncLock,
+  releaseSyncLock,
+  saveDataset,
+} from '@/lib/storage';
 import { formatErrorReport, logSyncEvent } from '@/lib/sync-log';
 import type { Dataset } from '@/types/cavan';
 import { formatDate, formatMonth, formatTime } from '@/utils/format';
-import { collectDataset, type SyncProgress } from '../collect';
+import {
+  collectDataset,
+  hasUsablePartialSync,
+  type SyncProgress,
+} from '../collect';
 import styles from './sync-panel.module.scss';
 
 type SyncPanelProps = {
   /** Data from the previous update, if any. */
   dataset: Dataset | null;
+  loaded?: boolean;
   onSynced: (dataset: Dataset) => void;
+  onSyncingChange?: (syncing: boolean) => void;
 };
+
+class ConcurrentSyncError extends Error {
+  constructor() {
+    super('Another sync is already running');
+    this.name = 'ConcurrentSyncError';
+  }
+}
 
 const progressLabel = (progress: SyncProgress, t: Translate) => {
   switch (progress.step) {
@@ -42,6 +62,7 @@ const progressLabel = (progress: SyncProgress, t: Translate) => {
 };
 
 const errorMessage = (error: unknown, t: Translate) => {
+  if (error instanceof ConcurrentSyncError) return t('sync.errorConcurrent');
   if (error instanceof CavanAuthError) return t('sync.errorAuth');
   if (error instanceof CavanHttpError) {
     return t('sync.errorHttp', { status: error.status });
@@ -64,7 +85,12 @@ const formatDurationMs = (ms: number): string => {
   return `${mins}:${String(secs).padStart(2, '0')}`;
 };
 
-export const SyncPanel = ({ dataset, onSynced }: SyncPanelProps) => {
+export const SyncPanel = ({
+  dataset,
+  loaded = true,
+  onSynced,
+  onSyncingChange,
+}: SyncPanelProps) => {
   const { t } = useI18n();
   const syncedAt = dataset?.syncedAt ?? null;
   const [progress, setProgress] = useState<SyncProgress | null>(null);
@@ -78,9 +104,11 @@ export const SyncPanel = ({ dataset, onSynced }: SyncPanelProps) => {
 
   useEffect(() => {
     let active = true;
-    loadPartialSync().then((p) => {
-      if (active) setHasPartial(Boolean(p));
-    });
+    loadPartialSync()
+      .then((p) => {
+        if (active) setHasPartial(hasUsablePartialSync(p));
+      })
+      .catch(() => undefined);
     return () => {
       active = false;
     };
@@ -93,6 +121,15 @@ export const SyncPanel = ({ dataset, onSynced }: SyncPanelProps) => {
     setPaused(false);
     setFailedStep(null);
     setCopied(false);
+
+    const lockOwner = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const acquired = await acquireSyncLock(lockOwner).catch(() => true);
+    if (!acquired) {
+      setError(new ConcurrentSyncError());
+      return;
+    }
+
+    onSyncingChange?.(true);
     let lastStep = null as SyncProgress | null;
     logSyncEvent(
       resume ? 'resume sync' : full ? 'start full sync' : 'start sync'
@@ -109,6 +146,7 @@ export const SyncPanel = ({ dataset, onSynced }: SyncPanelProps) => {
       }
       lastStep = nextProgress;
       setProgress(nextProgress);
+      void refreshSyncLock(lockOwner);
     };
 
     try {
@@ -119,6 +157,7 @@ export const SyncPanel = ({ dataset, onSynced }: SyncPanelProps) => {
         signal: controller.signal,
       });
       await saveDataset(next);
+      await clearPartialSync().catch(() => undefined);
       logSyncEvent(
         `sync complete: portfolio=${next.portfolio?.length ?? 0}, products=${next.products.length}, shoots=${next.shoots.length}`
       );
@@ -127,19 +166,23 @@ export const SyncPanel = ({ dataset, onSynced }: SyncPanelProps) => {
     } catch (e) {
       if (e instanceof SyncPausedError) {
         logSyncEvent('sync paused by user', lastStep?.step);
-        setPaused(true);
-        setHasPartial(true);
+        const p = await loadPartialSync().catch(() => null);
+        const usable = hasUsablePartialSync(p);
+        setPaused(usable);
+        setHasPartial(usable);
       } else {
         const errMsg = e instanceof Error ? e.message : String(e);
         logSyncEvent(`sync failed: ${errMsg}`, lastStep?.step);
         setFailedStep(lastStep);
         setError(e);
-        const p = await loadPartialSync();
-        setHasPartial(Boolean(p));
+        const p = await loadPartialSync().catch(() => null);
+        setHasPartial(hasUsablePartialSync(p));
       }
     } finally {
       abortRef.current = null;
       setProgress(null);
+      onSyncingChange?.(false);
+      await releaseSyncLock(lockOwner).catch(() => undefined);
     }
   };
 
@@ -194,14 +237,14 @@ export const SyncPanel = ({ dataset, onSynced }: SyncPanelProps) => {
               <Button
                 variant="secondary"
                 onClick={() => handleSync(true, false)}
-                disabled={!!progress || !canSync}
+                disabled={!!progress || !canSync || !loaded}
               >
                 {t('sync.full')}
               </Button>
             )}
             <Button
               onClick={() => handleSync(false, hasPartial)}
-              disabled={!!progress || !canSync}
+              disabled={!!progress || !canSync || !loaded}
             >
               {progress
                 ? t('sync.loading')
@@ -229,7 +272,7 @@ export const SyncPanel = ({ dataset, onSynced }: SyncPanelProps) => {
               </div>
             )}
           </div>
-          {!syncedAt && (
+          {loaded && !syncedAt && (
             <p className={styles.syncPanel__meta}>{t('sync.noData')}</p>
           )}
         </div>

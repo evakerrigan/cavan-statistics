@@ -205,11 +205,14 @@ export const fetchMonthSales = async (
     y: year,
     m: month,
   });
-  const items = data.sales?.items ?? [];
+  if (!data.sales) {
+    throw new Error(`Invalid month sales response for ${year}-${month}`);
+  }
+  const items = data.sales.items ?? [];
   return {
     year,
     month,
-    total: toAmount(data.sales?.month_total ?? 0),
+    total: toAmount(data.sales.month_total ?? 0),
     items: items.map((item) => ({
       productId: item.product_id,
       date: item.recorded_at,
