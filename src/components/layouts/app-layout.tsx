@@ -1,4 +1,5 @@
 import { Outlet } from 'react-router-dom';
+import { FestiveGarland } from '@/components/ui/festive-garland';
 import { ScrollToTop } from '@/components/ui/scroll-to-top';
 import { useI18n } from '@/hooks/use-i18n';
 import { formatDate } from '@/utils/format';
@@ -10,6 +11,7 @@ export const AppLayout = () => {
   const { t } = useI18n();
   return (
     <div className={styles.appLayout}>
+      <FestiveGarland />
       <main className={styles.appLayout__content}>
         <Outlet />
       </main>

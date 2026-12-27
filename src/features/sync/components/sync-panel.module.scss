@@ -27,6 +27,9 @@
   }
 
   &__title {
+    display: flex;
+    align-items: center;
+    gap: $spacing-sm;
     font-size: 1.75rem;
     margin: 0 0 $spacing-xs 0;
   }

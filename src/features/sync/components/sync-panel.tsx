@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { FestiveTree } from '@/components/ui/festive-garland';
 import { LanguageToggle } from '@/components/ui/language-toggle';
 import { ThemeToggle } from '@/components/ui/theme-toggle';
 import { useI18n } from '@/hooks/use-i18n';
@@ -181,7 +182,10 @@ export const SyncPanel = ({ dataset, onSynced }: SyncPanelProps) => {
   return (
     <section className={styles.syncPanel}>
       <div className={styles.syncPanel__row}>
-        <h1 className={styles.syncPanel__title}>{t('app.title')}</h1>
+        <h1 className={styles.syncPanel__title}>
+          <FestiveTree />
+          <span>{t('app.title')}</span>
+        </h1>
         <div className={styles.syncPanel__controls}>
           <div className={styles.syncPanel__actions}>
             <LanguageToggle />
